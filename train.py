@@ -94,9 +94,10 @@ def train(x_train, y_train, x_test, y_test, model: nn.Module,
     print(f"Saved weights to {model_file}")
     save_accuracy_plot(history, accuracy_file)
 
-def load_data():
-    train_set = torchvision.datasets.CIFAR10("./data", download=True, train=True)
-    test_set = torchvision.datasets.CIFAR10("./data", download=True, train=False)
+def load_data(data_dir):
+    # data_dir must contain the folder "cifar-10-batches-py". If it is missing, it gets downloaded there
+    train_set = torchvision.datasets.CIFAR10(data_dir, download=True, train=True)
+    test_set = torchvision.datasets.CIFAR10(data_dir, download=True, train=False)
 
     def dataset_to_tensors(dataset):
         x = torch.from_numpy(dataset.data).permute(0, 3, 1, 2).contiguous()
@@ -119,12 +120,13 @@ def main():
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--model_file", type=str, default="model.pt")
     parser.add_argument("--accuracy_file", type=str, default="accuracy.png")
+    parser.add_argument("--data_dir", type=str, default="./data")
 
     args = parser.parse_args()
 
     torch.set_num_threads(4)
 
-    x_train, y_train, x_test, y_test = load_data()
+    x_train, y_train, x_test, y_test = load_data(args.data_dir)
 
     x_train = x_train.float() / 255.0
     x_test = x_test.float() / 255.0
@@ -139,17 +141,16 @@ def main():
     model.to(device)
 
     # Move tensors to device
-    x_train.to(device)
-    y_train.to(device)
-    x_test.to(device)
-    y_test.to(device)
+    x_train = x_train.to(device)
+    y_train = y_train.to(device)
+    x_test = x_test.to(device)
+    y_test = y_test.to(device)
 
 
     criterion = nn.CrossEntropyLoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
     n = x_train.shape[0]
-    n = 1000
 
     train(x_train[:n], y_train[:n], x_test, y_test, model, args.epochs, 
         args.batch_size, criterion, optimizer, 
