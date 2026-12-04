@@ -1,0 +1,162 @@
+
+import argparse
+import os
+import time
+import math
+
+
+import torch
+import torch.nn as nn
+import torchvision
+import torchvision.transforms as transforms
+
+from models.cnn import cnn_model
+from utils import save_accuracy_plot
+
+device = "cuda" if torch.cuda.is_available() else "cpu"
+print(f"Device = {device}")
+
+def train(x_train, y_train, x_test, y_test, model: nn.Module, 
+          epochs, batch_size, criterion, optimizer,
+          model_file, accuracy_file
+    ):
+    history = {"epoch": [], "train_accuracy": [], "test_accuracy": []}
+    
+    n = x_train.shape[0]
+    steps_per_epoch = math.ceil(n / batch_size)
+    one_tenth = steps_per_epoch // 10
+
+    time_start = time.time()
+    for epoch in range(1, epochs + 1):
+        # Activates training mode
+        model.train()
+        correct =  torch.tensor(0, device=device)
+        total = 0
+        # correct, total = 0, 0
+
+        for step in range(steps_per_epoch):
+            # Compute the batch's indices
+            batch_start_index = step * batch_size
+            batch_end_index = (step + 1) * batch_size
+            if batch_end_index > n:
+                batch_end_index = n
+
+            # Form batch
+            x_batch = x_train[batch_start_index : batch_end_index]
+            y_batch = y_train[batch_start_index : batch_end_index]
+
+            outputs = model(x_batch)             # 1. Predict. Here we get raw logits!
+            loss = criterion(outputs, y_batch)   # 2. How wrong they are
+            optimizer.zero_grad()                # 3. Clear old gradients
+            loss.backward()                      # 4. Compute new gradients
+            optimizer.step()                     # 5. Update the weights (back propagation)
+
+            # Find how many images are classified to the right class
+            correct += (outputs.argmax(1) == y_batch).sum() # No item() here, because CPU would have to wait GPU to pass the input through the model, before preparing the next batch
+            total += y_batch.size(0)
+
+            if step % one_tenth == 0:
+                print(f"step {step:2d}/{steps_per_epoch} ({(step/steps_per_epoch*100):.1f}%)")
+
+        train_accuracy = correct.item() / total # Now get item()
+        history["train_accuracy"].append(train_accuracy)
+
+        # Evaluate model on test set. No training here. No gradients needed
+        model.eval()
+        correct, total = 0, 0
+        with torch.no_grad():
+            test_size = x_test.shape[0]
+            total_steps = math.ceil(test_size / batch_size)
+
+            for step in range(total_steps):
+                # Compute the batch's indices
+                batch_start_index = step * batch_size
+                batch_end_index = (step + 1) * batch_size
+                if batch_end_index > test_size:
+                    batch_end_index = test_size
+
+                # Form batch
+                x_batch = x_test[batch_start_index : batch_end_index]
+                y_batch = y_test[batch_start_index : batch_end_index]
+
+                outputs = model(x_batch)
+                correct += (outputs.argmax(1) == y_batch).sum().item()
+                total += y_batch.size(0)
+        test_accuracy = correct / total
+        history["test_accuracy"].append(test_accuracy)
+        history["epoch"].append(epoch)
+
+        print(f"Epoch {epoch}/{epochs} | train accuracy = {train_accuracy:.3f} | test accuracy = {test_accuracy:.3f}")
+
+    time_end = time.time()
+    print(f"Total training time: {(time_end - time_start) / 60:.1f} min")    
+    torch.save(model.state_dict(), model_file)
+    print(f"Saved weights to {model_file}")
+    save_accuracy_plot(history, accuracy_file)
+
+def load_data():
+    train_set = torchvision.datasets.CIFAR10("./data", download=True, train=True)
+    test_set = torchvision.datasets.CIFAR10("./data", download=True, train=False)
+
+    def dataset_to_tensors(dataset):
+        x = torch.from_numpy(dataset.data).permute(0, 3, 1, 2).contiguous()
+        y = torch.tensor(dataset.targets, dtype=torch.long)
+
+        return x, y
+
+    # '*' decouples a tuple into its members
+    return (*dataset_to_tensors(train_set), *dataset_to_tensors(test_set))
+
+
+def normalize(x, mean, std):
+    return (x - mean) / std
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--epochs", type=int, default=1)
+    parser.add_argument("--batch_size", type=int, default=128)
+    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--model_file", type=str, default="model.pt")
+    parser.add_argument("--accuracy_file", type=str, default="accuracy.png")
+
+    args = parser.parse_args()
+
+    torch.set_num_threads(4)
+
+    x_train, y_train, x_test, y_test = load_data()
+
+    x_train = x_train.float() / 255.0
+    x_test = x_test.float() / 255.0
+
+    mean = x_train.mean(dim=(0, 2, 3)).view(1, 3, 1, 1)
+    std = x_train.std(dim=(0, 2, 3)).view(1, 3, 1, 1)
+
+    x_train = normalize(x_train, mean, std)
+    x_test = normalize(x_test, mean, std)
+
+    model = cnn_model
+    model.to(device)
+
+    # Move tensors to device
+    x_train.to(device)
+    y_train.to(device)
+    x_test.to(device)
+    y_test.to(device)
+
+
+    criterion = nn.CrossEntropyLoss()
+    optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+
+    n = x_train.shape[0]
+    n = 1000
+
+    train(x_train[:n], y_train[:n], x_test, y_test, model, args.epochs, 
+        args.batch_size, criterion, optimizer, 
+        args.model_file, args.accuracy_file
+    )
+    
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,1 @@
+- Απλός κώδικας -> train accuracy = 89% test accuracy 75%, 10 εποχές
