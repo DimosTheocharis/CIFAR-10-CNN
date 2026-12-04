@@ -1,5 +1,6 @@
 import matplotlib.pyplot as plt
-
+import torch
+import torch.nn.functional as F
 
 def save_accuracy_plot(history, path):
     """Plot train (and test) accuracy per epoch and save it as an image."""
@@ -17,3 +18,22 @@ def save_accuracy_plot(history, path):
     fig.tight_layout()
     fig.savefig(path, dpi=120)
     plt.close(fig)  # free memory; we redraw every epoch
+
+
+def augment(x):                       # x: (B, 3, 32, 32)
+    B = x.size(0)
+
+    # 1. Flip: one coin per image
+    flip = torch.rand(B, device=x.device) < 0.5
+    x = torch.where(flip[:, None, None, None], x.flip(3), x)   # flip(3) = reverse the width axis
+
+    # 2. Crop: pad by 4, then a random offset (0..8) per image
+    padded = F.pad(x, (4, 4, 4, 4))
+    i = torch.randint(0, 9, (B,), device=x.device)   # top
+    j = torch.randint(0, 9, (B,), device=x.device)   # left
+    ar = torch.arange(32, device=x.device)
+    rows = (i[:, None] + ar)[:, None, :, None]       # (B,1,32,1)
+    cols = (j[:, None] + ar)[:, None, None, :]       # (B,1,1,32)
+    b = torch.arange(B, device=x.device)[:, None, None, None]
+    c = torch.arange(3, device=x.device)[None, :, None, None]
+    return padded[b, c, rows, cols]                  # (B,3,32,32)

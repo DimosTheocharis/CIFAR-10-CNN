@@ -11,14 +11,14 @@ import torchvision
 import torchvision.transforms as transforms
 
 from models.cnn import cnn_model
-from utils import save_accuracy_plot
+from utils import save_accuracy_plot, augment
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 print(f"Device = {device}")
 
 def train(x_train, y_train, x_test, y_test, model: nn.Module, 
           epochs, batch_size, criterion, optimizer,
-          model_file, accuracy_file
+          model_file, accuracy_file, use_augmentation
     ):
     history = {"epoch": [], "train_accuracy": [], "test_accuracy": []}
     
@@ -48,6 +48,10 @@ def train(x_train, y_train, x_test, y_test, model: nn.Module,
             idx = perm[batch_start_index : batch_end_index]
             x_batch = x_train[idx]
             y_batch = y_train[idx]
+
+            # Random flip + crop, per image. A new random version every time (train set only, never test)
+            if use_augmentation:
+                x_batch = augment(x_batch)
 
             outputs = model(x_batch)             # 1. Predict. Here we get raw logits!
             loss = criterion(outputs, y_batch)   # 2. How wrong they are
@@ -126,6 +130,7 @@ def main():
     parser.add_argument("--accuracy_file", type=str, default="accuracy.png")
     parser.add_argument("--data_dir", type=str, default="./data")
     parser.add_argument("--n", type=int, default=50000)
+    parser.add_argument("--augment", action="store_true", help="random flip + crop on training batches")
 
     args = parser.parse_args()
 
@@ -161,7 +166,7 @@ def main():
 
     train(x_train[:n], y_train[:n], x_test, y_test, model, args.epochs, 
         args.batch_size, criterion, optimizer, 
-        args.model_file, args.accuracy_file
+        args.model_file, args.accuracy_file, args.augment
     )
     
 
