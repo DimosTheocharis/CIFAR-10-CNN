@@ -34,6 +34,9 @@ def train(x_train, y_train, x_test, y_test, model: nn.Module,
         total = 0
         # correct, total = 0, 0
 
+        # Shuffle the indices of train set, in order to force generalization
+        perm = torch.randperm(n, device=device)
+
         for step in range(steps_per_epoch):
             # Compute the batch's indices
             batch_start_index = step * batch_size
@@ -42,8 +45,9 @@ def train(x_train, y_train, x_test, y_test, model: nn.Module,
                 batch_end_index = n
 
             # Form batch
-            x_batch = x_train[batch_start_index : batch_end_index]
-            y_batch = y_train[batch_start_index : batch_end_index]
+            idx = perm[batch_start_index : batch_end_index]
+            x_batch = x_train[idx]
+            y_batch = y_train[idx]
 
             outputs = model(x_batch)             # 1. Predict. Here we get raw logits!
             loss = criterion(outputs, y_batch)   # 2. How wrong they are
