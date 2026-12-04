@@ -121,6 +121,7 @@ def main():
     parser.add_argument("--model_file", type=str, default="model.pt")
     parser.add_argument("--accuracy_file", type=str, default="accuracy.png")
     parser.add_argument("--data_dir", type=str, default="./data")
+    parser.add_argument("--n", type=int, default=50000)
 
     args = parser.parse_args()
 
@@ -146,11 +147,13 @@ def main():
     x_test = x_test.to(device)
     y_test = y_test.to(device)
 
-
     criterion = nn.CrossEntropyLoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
-    n = x_train.shape[0]
+    if args.n > x_train.shape[0] or args.n < 0:
+        n = x_train.shape[0]
+    else:
+        n = args.n
 
     train(x_train[:n], y_train[:n], x_test, y_test, model, args.epochs, 
         args.batch_size, criterion, optimizer, 
