@@ -10,7 +10,14 @@ import torch.nn as nn
 import torchvision
 import torchvision.transforms as transforms
 
-from models.cnn import cnn_model
+from architectures.cnn import cnn_model
+from architectures.cnn_bn import cnn_model as cnn_bn_model
+
+# Maps the value of --architecture to the model it trains
+ARCHITECTURES = {
+    "cnn": cnn_model,
+    "cnn_bn": cnn_bn_model,   # cnn with batch normalization
+}
 from utils import save_accuracy_plot, augment, create_experiment_folder
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -133,6 +140,8 @@ def main():
     parser.add_argument("--output_dir", default="./experiments")
     parser.add_argument("--experiment", default="experiment")
     parser.add_argument("--prepend_timestamp", default=True)
+    parser.add_argument("--architecture", default="cnn", choices=ARCHITECTURES.keys(),
+                        help="cnn = plain CNN, cnn_bn = CNN with batch normalization")
 
     args = parser.parse_args()
     experiment_folder = create_experiment_folder(args)
@@ -150,7 +159,8 @@ def main():
     x_train = normalize(x_train, mean, std)
     x_test = normalize(x_test, mean, std)
 
-    model = cnn_model
+    model = ARCHITECTURES[args.architecture]
+    print(f"Architecture = {args.architecture}")
     model.to(device)
 
     # Move tensors to device

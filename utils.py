@@ -48,18 +48,18 @@ def create_experiment_folder(args: Namespace) -> Path:
     Create the folder where one experiment's outputs are saved (model weights, accuracy plot, config).
 
     The folder is created inside args.output_dir and is named
-    "<YYYY-MM-DD_HH_MM_SS> <args.experiment_name>", e.g. "2026-12-05_14_30_12 augment".
+    "<YYYY-MM-DD_HH_MM_SS> <args.experiment>", e.g. "2026-12-05_14_30_12 augment".
 
     Args:
-        args: the parsed command-line arguments. Must contain output_dir and experiment_name.
+        args: the parsed command-line arguments. Must contain output_dir and experiment.
 
     Returns:
         The path of the created experiment folder.
     '''
     if args.prepend_timestamp == True:
-        experiment_name = datetime.now().strftime("%Y-%m-%d_%H_%M_%S") + " " + args.experiment_name
+        experiment_name = datetime.now().strftime("%Y-%m-%d_%H_%M_%S") + " " + args.experiment
     else:
-        experiment_name = args.experiment_name
+        experiment_name = args.experiment
 
 
     # Create experiment folder. Also make sure output directory exsts
