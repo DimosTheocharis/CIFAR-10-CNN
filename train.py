@@ -3,7 +3,7 @@ import argparse
 import os
 import time
 import math
-
+from pathlib import Path
 
 import torch
 import torch.nn as nn
@@ -11,14 +11,14 @@ import torchvision
 import torchvision.transforms as transforms
 
 from models.cnn import cnn_model
-from utils import save_accuracy_plot, augment
+from utils import save_accuracy_plot, augment, create_experiment_folder
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 print(f"Device = {device}")
 
-def train(x_train, y_train, x_test, y_test, model: nn.Module, 
+def train(x_train, y_train, x_test, y_test, model: nn.Module, output_directory, 
           epochs, batch_size, criterion, optimizer,
-          model_file, accuracy_file, use_augmentation
+          use_augmentation
     ):
     history = {"epoch": [], "train_accuracy": [], "test_accuracy": []}
     
@@ -98,9 +98,9 @@ def train(x_train, y_train, x_test, y_test, model: nn.Module,
 
     time_end = time.time()
     print(f"Total training time: {(time_end - time_start) / 60:.1f} min")    
-    torch.save(model.state_dict(), model_file)
-    print(f"Saved weights to {model_file}")
-    save_accuracy_plot(history, accuracy_file)
+    torch.save(model.state_dict(), Path(output_directory, "model.pt"))
+    print(f"Saved weights to {Path(output_directory, "model.pt")}")
+    save_accuracy_plot(history, Path(output_directory, "accuracy.png"))
 
 def load_data(data_dir):
     # data_dir must contain the folder "cifar-10-batches-py". If it is missing, it gets downloaded there
@@ -126,13 +126,15 @@ def main():
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--batch_size", type=int, default=128)
     parser.add_argument("--lr", type=float, default=1e-3)
-    parser.add_argument("--model_file", type=str, default="model.pt")
-    parser.add_argument("--accuracy_file", type=str, default="accuracy.png")
     parser.add_argument("--data_dir", type=str, default="./data")
     parser.add_argument("--n", type=int, default=50000)
     parser.add_argument("--augment", action="store_true", help="random flip + crop on training batches")
+    parser.add_argument("--output_dir", default="./experiments")
+    parser.add_argument("--experiment_name", default="experiment")
+    parser.add_argument("--prepend_timestamp", default=True)
 
     args = parser.parse_args()
+    experiment_folder = create_experiment_folder(args)
 
     torch.set_num_threads(4)
 
@@ -164,9 +166,9 @@ def main():
     else:
         n = args.n
 
-    train(x_train[:n], y_train[:n], x_test, y_test, model, args.epochs, 
-        args.batch_size, criterion, optimizer, 
-        args.model_file, args.accuracy_file, args.augment
+    train(x_train[:n], y_train[:n], x_test, y_test, model, experiment_folder,
+        args.epochs, args.batch_size, criterion, optimizer, 
+        args.augment
     )
     
 

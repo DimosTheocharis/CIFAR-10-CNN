@@ -1,6 +1,9 @@
 import matplotlib.pyplot as plt
 import torch
 import torch.nn.functional as F
+from argparse import Namespace
+from pathlib import Path
+from datetime import datetime
 
 def save_accuracy_plot(history, path):
     """Plot train (and test) accuracy per epoch and save it as an image."""
@@ -37,3 +40,33 @@ def augment(x):                       # x: (B, 3, 32, 32)
     b = torch.arange(B, device=x.device)[:, None, None, None]
     c = torch.arange(3, device=x.device)[None, :, None, None]
     return padded[b, c, rows, cols]                  # (B,3,32,32)
+
+
+
+def create_experiment_folder(args: Namespace) -> Path:
+    '''
+    Create the folder where one experiment's outputs are saved (model weights, accuracy plot, config).
+
+    The folder is created inside args.output_dir and is named
+    "<YYYY-MM-DD_HH_MM_SS> <args.experiment_name>", e.g. "2026-12-05_14_30_12 augment".
+
+    Args:
+        args: the parsed command-line arguments. Must contain output_dir and experiment_name.
+
+    Returns:
+        The path of the created experiment folder.
+    '''
+    if args.prepend_timestamp == True:
+        experiment_name = datetime.now().strftime("%Y-%m-%d_%H_%M_%S") + " " + args.experiment_name
+    else:
+        experiment_name = args.experiment_name
+
+
+    # Create experiment folder. Also make sure output directory exsts
+    experiment_folder = Path(args.output_dir, experiment_name)
+    experiment_folder.mkdir(parents=True, exist_ok=True)
+    print(f"Experiment's directory: {experiment_folder}")
+
+    return experiment_folder
+    
+    
