@@ -24,7 +24,7 @@ def train(x_train, y_train, x_test, y_test, model: nn.Module, output_directory,
     
     n = x_train.shape[0]
     steps_per_epoch = math.ceil(n / batch_size)
-    one_tenth = steps_per_epoch // 10
+    one_tenth = max(1, steps_per_epoch // 10)
 
     time_start = time.time()
     for epoch in range(1, epochs + 1):
@@ -127,10 +127,11 @@ def main():
     parser.add_argument("--batch_size", type=int, default=128)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--data_dir", type=str, default="./data")
-    parser.add_argument("--n", type=int, default=50000)
+    parser.add_argument("--n_train", type=int, default=50000, help="number of training images to use (max 50000)")
+    parser.add_argument("--n_test", type=int, default=10000, help="number of test images to use (max 10000)")
     parser.add_argument("--augment", action="store_true", help="random flip + crop on training batches")
     parser.add_argument("--output_dir", default="./experiments")
-    parser.add_argument("--experiment_name", default="experiment")
+    parser.add_argument("--experiment", default="experiment")
     parser.add_argument("--prepend_timestamp", default=True)
 
     args = parser.parse_args()
@@ -161,12 +162,18 @@ def main():
     criterion = nn.CrossEntropyLoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
-    if args.n > x_train.shape[0] or args.n < 0:
-        n = x_train.shape[0]
+    # Use the first n images. Out-of-range values (too big or negative) mean "use all of them"
+    if args.n_train > x_train.shape[0] or args.n_train < 0:
+        n_train = x_train.shape[0]
     else:
-        n = args.n
+        n_train = args.n_train
 
-    train(x_train[:n], y_train[:n], x_test, y_test, model, experiment_folder,
+    if args.n_test > x_test.shape[0] or args.n_test < 0:
+        n_test = x_test.shape[0]
+    else:
+        n_test = args.n_test
+
+    train(x_train[:n_train], y_train[:n_train], x_test[:n_test], y_test[:n_test], model, experiment_folder,
         args.epochs, args.batch_size, criterion, optimizer, 
         args.augment
     )
