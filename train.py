@@ -23,20 +23,27 @@ ARCHITECTURES = {
     "cnn_bn": cnn_bn_model,   # cnn with batch normalization
 }
 from utils import save_accuracy_plot, augment, create_experiment_folder
+from components.logger import Logger
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
-print(f"Device = {device}")
 
 def train(model: nn.Module, x_train, y_train, x_test, y_test,
-          config: Config
+          config: Config, logger: Logger | None = None
     ):
     '''
     Train the model (in place) and evaluate it on the test set after every epoch.
     Saves nothing to disk: the caller decides what to keep.
 
+    Args:
+        logger: prints the progress and (if enabled) writes it to the log file.
+            None = only print, e.g. when train() is called from a notebook.
+
     Returns:
         history: {"epoch": [...], "train_accuracy": [...], "test_accuracy": [...]}
     '''
+    if logger is None:
+        logger = Logger(log=False)
+
     criterion = nn.CrossEntropyLoss()
     optimizer = torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     
@@ -100,7 +107,7 @@ def train(model: nn.Module, x_train, y_train, x_test, y_test,
             total += y_batch.size(0)
 
             if step % one_tenth == 0:
-                print(f"step {step:2d}/{steps_per_epoch} ({(step/steps_per_epoch*100):.1f}%)")
+                logger.print(f"step {step:2d}/{steps_per_epoch} ({(step/steps_per_epoch*100):.1f}%)", log=False)
 
         train_accuracy = correct.item() / total # Now get item()
         history["train_accuracy"].append(train_accuracy)
@@ -130,10 +137,10 @@ def train(model: nn.Module, x_train, y_train, x_test, y_test,
         history["test_accuracy"].append(test_accuracy)
         history["epoch"].append(epoch)
 
-        print(f"Epoch {epoch}/{config.epochs} | train accuracy = {train_accuracy:.3f} | test accuracy = {test_accuracy:.3f} | lr = {optimizer.param_groups[0]["lr"]:.5f}")
+        logger.print(f"Epoch {epoch}/{config.epochs} | train accuracy = {train_accuracy:.3f} | test accuracy = {test_accuracy:.3f} | lr = {optimizer.param_groups[0]["lr"]:.5f}")
 
     time_end = time.time()
-    print(f"Total training time: {(time_end - time_start) / 60:.1f} min")
+    logger.print(f"Total training time: {(time_end - time_start) / 60:.1f} min")
 
     return history
 
@@ -161,6 +168,11 @@ def main():
 
 
     experiment_folder = create_experiment_folder(config)
+    logger = Logger(log=config.log, output_dir=experiment_folder)
+    logger.print(f"Logging = {config.log}", log=False)
+    if config.log:
+        logger.print(f"Logs file: {logger.file}", log=False)
+    logger.print([f"Device = {device}", f"Architecture = {config.architecture}"])
 
     # Save the final settings (defaults + yaml + command-line overrides) before training,
     # so the folder documents the run even if it crashes
@@ -181,7 +193,6 @@ def main():
     x_test = normalize(x_test, mean, std)
 
     model = ARCHITECTURES[config.architecture]
-    print(f"Architecture = {config.architecture}")
     model.to(device)
 
     # Move tensors to device
@@ -202,13 +213,13 @@ def main():
         n_test = config.n_test
 
     history = train(model, x_train[:n_train], y_train[:n_train], x_test[:n_test], y_test[:n_test],
-          config
+          config, logger
     )
 
     # Save the experiment's outputs. All writing to the experiment folder happens here
     model_path = Path(experiment_folder, "model.pt")
     torch.save(model.state_dict(), model_path)
-    print(f"Saved weights to {model_path}")
+    logger.print(f"Saved weights to {model_path}")
     save_accuracy_plot(history, Path(experiment_folder, "accuracy.png"))
     
 

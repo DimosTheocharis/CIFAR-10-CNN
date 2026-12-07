@@ -34,6 +34,7 @@ class Config:
     data_dir: str = "./data"            # must contain cifar-10-batches-py/
     output_dir: str = "./experiments"   # experiment folders are created in here
     prepend_timestamp: bool = True      # experiment folder = "<timestamp> <experiment>"
+    log: bool = True                    # also write the printed messages to logs.txt in the experiment folder
 
 
 def _convert(name, value, typ):
