@@ -40,11 +40,25 @@ def train(model: nn.Module, x_train, y_train, x_test, y_test,
     criterion = nn.CrossEntropyLoss()
     optimizer = torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     
-    history = {"epoch": [], "train_accuracy": [], "test_accuracy": []}
+    history = {"epoch": [], "train_accuracy": [], "test_accuracy": [], "lr": []}
     
     n = x_train.shape[0]
     steps_per_epoch = math.ceil(n / config.batch_size)
     one_tenth = max(1, steps_per_epoch // 10)
+
+
+    # Create learning-rate scheduler
+    if config.scheduler == "onecycle":
+        scheduler = torch.optim.lr_scheduler.OneCycleLR(
+            optimizer=optimizer,
+            max_lr=config.lr,
+            epochs=config.epochs,
+            steps_per_epoch=steps_per_epoch
+        )
+    elif config.scheduler == "none":
+        scheduler = None
+    else:
+        raise ValueError(f"Unknown scheduler: {config.scheduler}")
 
     time_start = time.time()
     for epoch in range(1, config.epochs + 1):
@@ -78,6 +92,8 @@ def train(model: nn.Module, x_train, y_train, x_test, y_test,
             optimizer.zero_grad()                # 3. Clear old gradients
             loss.backward()                      # 4. Compute new gradients
             optimizer.step()                     # 5. Update the weights (back propagation)
+            if scheduler is not None:
+                scheduler.step()                 # 6. Update the learning rate {once per batch}
 
             # Find how many images are classified to the right class
             correct += (outputs.argmax(1) == y_batch).sum() # No item() here, because CPU would have to wait GPU to pass the input through the model, before preparing the next batch
@@ -114,7 +130,7 @@ def train(model: nn.Module, x_train, y_train, x_test, y_test,
         history["test_accuracy"].append(test_accuracy)
         history["epoch"].append(epoch)
 
-        print(f"Epoch {epoch}/{config.epochs} | train accuracy = {train_accuracy:.3f} | test accuracy = {test_accuracy:.3f}")
+        print(f"Epoch {epoch}/{config.epochs} | train accuracy = {train_accuracy:.3f} | test accuracy = {test_accuracy:.3f} | lr = {optimizer.param_groups[0]["lr"]:.5f}")
 
     time_end = time.time()
     print(f"Total training time: {(time_end - time_start) / 60:.1f} min")
