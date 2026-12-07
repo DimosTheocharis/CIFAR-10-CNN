@@ -4,6 +4,10 @@ import os
 import time
 import math
 from pathlib import Path
+from dataclasses import asdict
+from config import load_config, Config
+
+import yaml
 
 import torch
 import torch.nn as nn
@@ -23,18 +27,27 @@ from utils import save_accuracy_plot, augment, create_experiment_folder
 device = "cuda" if torch.cuda.is_available() else "cpu"
 print(f"Device = {device}")
 
-def train(x_train, y_train, x_test, y_test, model: nn.Module, output_directory, 
-          epochs, batch_size, criterion, optimizer,
-          use_augmentation
+def train(model: nn.Module, x_train, y_train, x_test, y_test,
+          config: Config
     ):
+    '''
+    Train the model (in place) and evaluate it on the test set after every epoch.
+    Saves nothing to disk: the caller decides what to keep.
+
+    Returns:
+        history: {"epoch": [...], "train_accuracy": [...], "test_accuracy": [...]}
+    '''
+    criterion = nn.CrossEntropyLoss()
+    optimizer = torch.optim.Adam(model.parameters(), lr=config.lr)
+    
     history = {"epoch": [], "train_accuracy": [], "test_accuracy": []}
     
     n = x_train.shape[0]
-    steps_per_epoch = math.ceil(n / batch_size)
+    steps_per_epoch = math.ceil(n / config.batch_size)
     one_tenth = max(1, steps_per_epoch // 10)
 
     time_start = time.time()
-    for epoch in range(1, epochs + 1):
+    for epoch in range(1, config.epochs + 1):
         # Activates training mode
         model.train()
         correct =  torch.tensor(0, device=device)
@@ -46,8 +59,8 @@ def train(x_train, y_train, x_test, y_test, model: nn.Module, output_directory,
 
         for step in range(steps_per_epoch):
             # Compute the batch's indices
-            batch_start_index = step * batch_size
-            batch_end_index = (step + 1) * batch_size
+            batch_start_index = step * config.batch_size
+            batch_end_index = (step + 1) * config.batch_size
             if batch_end_index > n:
                 batch_end_index = n
 
@@ -57,7 +70,7 @@ def train(x_train, y_train, x_test, y_test, model: nn.Module, output_directory,
             y_batch = y_train[idx]
 
             # Random flip + crop, per image. A new random version every time (train set only, never test)
-            if use_augmentation:
+            if config.augment:
                 x_batch = augment(x_batch)
 
             outputs = model(x_batch)             # 1. Predict. Here we get raw logits!
@@ -81,12 +94,12 @@ def train(x_train, y_train, x_test, y_test, model: nn.Module, output_directory,
         correct, total = 0, 0
         with torch.no_grad():
             test_size = x_test.shape[0]
-            total_steps = math.ceil(test_size / batch_size)
+            total_steps = math.ceil(test_size / config.batch_size)
 
             for step in range(total_steps):
                 # Compute the batch's indices
-                batch_start_index = step * batch_size
-                batch_end_index = (step + 1) * batch_size
+                batch_start_index = step * config.batch_size
+                batch_end_index = (step + 1) * config.batch_size
                 if batch_end_index > test_size:
                     batch_end_index = test_size
 
@@ -101,13 +114,12 @@ def train(x_train, y_train, x_test, y_test, model: nn.Module, output_directory,
         history["test_accuracy"].append(test_accuracy)
         history["epoch"].append(epoch)
 
-        print(f"Epoch {epoch}/{epochs} | train accuracy = {train_accuracy:.3f} | test accuracy = {test_accuracy:.3f}")
+        print(f"Epoch {epoch}/{config.epochs} | train accuracy = {train_accuracy:.3f} | test accuracy = {test_accuracy:.3f}")
 
     time_end = time.time()
-    print(f"Total training time: {(time_end - time_start) / 60:.1f} min")    
-    torch.save(model.state_dict(), Path(output_directory, "model.pt"))
-    print(f"Saved weights to {Path(output_directory, "model.pt")}")
-    save_accuracy_plot(history, Path(output_directory, "accuracy.png"))
+    print(f"Total training time: {(time_end - time_start) / 60:.1f} min")
+
+    return history
 
 def load_data(data_dir):
     # data_dir must contain the folder "cifar-10-batches-py". If it is missing, it gets downloaded there
@@ -129,26 +141,19 @@ def normalize(x, mean, std):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--epochs", type=int, default=1)
-    parser.add_argument("--batch_size", type=int, default=128)
-    parser.add_argument("--lr", type=float, default=1e-3)
-    parser.add_argument("--data_dir", type=str, default="./data")
-    parser.add_argument("--n_train", type=int, default=50000, help="number of training images to use (max 50000)")
-    parser.add_argument("--n_test", type=int, default=10000, help="number of test images to use (max 10000)")
-    parser.add_argument("--augment", action="store_true", help="random flip + crop on training batches")
-    parser.add_argument("--output_dir", default="./experiments")
-    parser.add_argument("--experiment", default="experiment")
-    parser.add_argument("--prepend_timestamp", default=True)
-    parser.add_argument("--architecture", default="cnn", choices=ARCHITECTURES.keys(),
-                        help="cnn = plain CNN, cnn_bn = CNN with batch normalization")
+    config = load_config()
 
-    args = parser.parse_args()
-    experiment_folder = create_experiment_folder(args)
+
+    experiment_folder = create_experiment_folder(config)
+
+    # Save the final settings (defaults + yaml + command-line overrides) before training,
+    # so the folder documents the run even if it crashes
+    with open(Path(experiment_folder, "config.yaml"), "w") as f:
+        yaml.safe_dump(asdict(config), f, sort_keys=False)
 
     torch.set_num_threads(4)
 
-    x_train, y_train, x_test, y_test = load_data(args.data_dir)
+    x_train, y_train, x_test, y_test = load_data(config.data_dir)
 
     x_train = x_train.float() / 255.0
     x_test = x_test.float() / 255.0
@@ -159,8 +164,8 @@ def main():
     x_train = normalize(x_train, mean, std)
     x_test = normalize(x_test, mean, std)
 
-    model = ARCHITECTURES[args.architecture]
-    print(f"Architecture = {args.architecture}")
+    model = ARCHITECTURES[config.architecture]
+    print(f"Architecture = {config.architecture}")
     model.to(device)
 
     # Move tensors to device
@@ -169,24 +174,26 @@ def main():
     x_test = x_test.to(device)
     y_test = y_test.to(device)
 
-    criterion = nn.CrossEntropyLoss()
-    optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
-
     # Use the first n images. Out-of-range values (too big or negative) mean "use all of them"
-    if args.n_train > x_train.shape[0] or args.n_train < 0:
+    if config.n_train > x_train.shape[0] or config.n_train < 0:
         n_train = x_train.shape[0]
     else:
-        n_train = args.n_train
+        n_train = config.n_train
 
-    if args.n_test > x_test.shape[0] or args.n_test < 0:
+    if config.n_test > x_test.shape[0] or config.n_test < 0:
         n_test = x_test.shape[0]
     else:
-        n_test = args.n_test
+        n_test = config.n_test
 
-    train(x_train[:n_train], y_train[:n_train], x_test[:n_test], y_test[:n_test], model, experiment_folder,
-        args.epochs, args.batch_size, criterion, optimizer, 
-        args.augment
+    history = train(model, x_train[:n_train], y_train[:n_train], x_test[:n_test], y_test[:n_test],
+          config
     )
+
+    # Save the experiment's outputs. All writing to the experiment folder happens here
+    model_path = Path(experiment_folder, "model.pt")
+    torch.save(model.state_dict(), model_path)
+    print(f"Saved weights to {model_path}")
+    save_accuracy_plot(history, Path(experiment_folder, "accuracy.png"))
     
 
 
