@@ -17,12 +17,14 @@ import torchvision.transforms as transforms
 from architectures.cnn import cnn_model
 from architectures.cnn_bn import cnn_model as cnn_bn_model
 from architectures.cnn_bn_dropout import cnn_bn_dropout_model
+from architectures.big_cnn_bn_dropout import big_cnn_bn_dropout_model
 
 # Maps the value of --architecture to the model it trains
 ARCHITECTURES = {
     "cnn": cnn_model,
     "cnn_bn": cnn_bn_model,   # cnn with batch normalization,
     "cnn_bn_dropout": cnn_bn_dropout_model,   # cnn with batch normalization and dropout layer
+    "big_cnn_bn_dropout": big_cnn_bn_dropout_model,   # cnn with batch normalization and dropout layer
 }
 from utils import save_accuracy_plot, augment, create_experiment_folder
 from components.logger import Logger
