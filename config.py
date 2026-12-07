@@ -27,6 +27,7 @@ class Config:
     lr: float = 1e-3
     n_train: int = 50000                # number of training images to use (max 50000)
     n_test: int = 10000                 # number of test images to use (max 10000)
+    weight_decay: float = 0.0
 
     # Where things are on this machine (better given on the command line than in the yaml)
     data_dir: str = "./data"            # must contain cifar-10-batches-py/

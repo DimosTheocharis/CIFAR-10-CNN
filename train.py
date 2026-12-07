@@ -38,7 +38,7 @@ def train(model: nn.Module, x_train, y_train, x_test, y_test,
         history: {"epoch": [...], "train_accuracy": [...], "test_accuracy": [...]}
     '''
     criterion = nn.CrossEntropyLoss()
-    optimizer = torch.optim.Adam(model.parameters(), lr=config.lr)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     
     history = {"epoch": [], "train_accuracy": [], "test_accuracy": []}
     

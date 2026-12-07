@@ -5,6 +5,8 @@ from argparse import Namespace
 from pathlib import Path
 from datetime import datetime
 
+from config import Config
+
 def save_accuracy_plot(history, path):
     """Plot train (and test) accuracy per epoch and save it as an image."""
     fig, ax = plt.subplots(figsize=(8, 5))
@@ -43,7 +45,7 @@ def augment(x):                       # x: (B, 3, 32, 32)
 
 
 
-def create_experiment_folder(args: Namespace) -> Path:
+def create_experiment_folder(config: Config) -> Path:
     '''
     Create the folder where one experiment's outputs are saved (model weights, accuracy plot, config).
 
@@ -51,19 +53,19 @@ def create_experiment_folder(args: Namespace) -> Path:
     "<YYYY-MM-DD_HH_MM_SS> <args.experiment>", e.g. "2026-12-05_14_30_12 augment".
 
     Args:
-        args: the parsed command-line arguments. Must contain output_dir and experiment.
+        config: Contains the arguments given to python script. 
 
     Returns:
         The path of the created experiment folder.
     '''
-    if args.prepend_timestamp == True:
-        experiment_name = datetime.now().strftime("%Y-%m-%d_%H_%M_%S") + " " + args.experiment
+    if config.prepend_timestamp == True:
+        experiment_name = datetime.now().strftime("%Y-%m-%d_%H_%M_%S") + " " + config.experiment
     else:
-        experiment_name = args.experiment
+        experiment_name = config.experiment
 
 
     # Create experiment folder. Also make sure output directory exsts
-    experiment_folder = Path(args.output_dir, experiment_name)
+    experiment_folder = Path(config.output_dir, experiment_name)
     experiment_folder.mkdir(parents=True, exist_ok=True)
     print(f"Experiment's directory: {experiment_folder}")
 
