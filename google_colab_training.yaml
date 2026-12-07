@@ -3,7 +3,7 @@ augment: false
 epochs: 30
 n_train: 50000
 n_test: 10000
-lr: 3000
+lr: 0.003
 batch_size: 256
 weight_decay: 0
 prepend_timestamp: True
