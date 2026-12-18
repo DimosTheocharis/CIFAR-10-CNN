@@ -1,0 +1,14 @@
+experiment: bigcnn_bn_50e_augment_wd_scheduler_dropout
+architecture: big_cnn_bn_dropout
+augment: true
+epochs: 50
+batch_size: 128
+lr: 0.01
+n_train: 50000
+n_test: 10000
+weight_decay: 0.01
+scheduler: onecycle
+data_dir: /content/drive/MyDrive/Datasets/CIFAR-10
+output_dir: /content/drive/MyDrive/Programming/CIFAR-10-CNN/experiments
+prepend_timestamp: true
+log: true
